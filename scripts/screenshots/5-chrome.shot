@@ -1,12 +1,12 @@
 # doc: misc/marketing/screenshot-docs/Outline.md
 # alt: Toolbar, format bar, status bar and the inspector's outline
-# expect: Prince Caspian, Outline
+# expect: Prince Caspian, Cair Paravel
 # Toolbar, format bar, status bar and inspector labels are 11–13 pt by design.
 # legible: 29
 # window: 900,620
-# Every toolbar item, the format bar, the status bar and the inspector's
-# outline and info. (The outline doesn't mark the caret's section.)
-# args: -settings.edit.showFormatBar YES -statusBar.configured YES -statusBar.autoHide NO -statusBar.isShown YES -statusBar.showWords YES -statusBar.showCharacters YES -statusBar.showLocation YES -statusBar.showLine YES -statusBar.showLineEnding YES "-NSToolbar Configuration MainToolbar3" '{ "TB Is Shown" = 1; "TB Display Mode" = 2; "TB Size Mode" = 1; "TB Item Identifiers" = (format, checklist, table, image, link, share, NSToolbarFlexibleSpaceItem, viewMode, inspector); }'
+# Every toolbar item, the format bar, the status bar and the full-height
+# inspector on its Outline tab. (The outline doesn't mark the caret's section.)
+# args: -settings.edit.showFormatBar YES -settings.edit.inspectorPane outline -statusBar.configured YES -statusBar.autoHide NO -statusBar.isShown YES -statusBar.showWords YES -statusBar.showCharacters YES -statusBar.showLocation YES -statusBar.showLine YES -statusBar.showLineEnding YES "-NSToolbar Configuration MainToolbar4" '{ "TB Is Shown" = 1; "TB Display Mode" = 2; "TB Size Mode" = 1; "TB Item Identifiers" = (format, checklist, table, image, link, share, NSToolbarFlexibleSpaceItem, viewMode, NSToolbarInspectorTrackingSeparatorItemIdentifier, NSToolbarFlexibleSpaceItem, inspector); }'
 caret come back to a Narnia
 inspector
 # The document once scrolled 16 pt a moment after the inspector opened, seen
