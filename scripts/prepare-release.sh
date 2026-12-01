@@ -102,8 +102,16 @@ if [ -z "$CHANGELOG_OK" ]; then
 fi
 
 # ── Write ────────────────────────────────────────────────────────────────────
-/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION}" "$PLIST"
-/usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${NEXT_BUILD}" "$PLIST"
+# Edit the two <string>s in place: PlistBuddy's Set rewrites the whole file in
+# its own layout (tabs), a 250-line diff that conflicts with every open branch
+# touching Info.plist.
+perl -0pi -e "s{(<key>CFBundleShortVersionString</key>\\s*<string>)[^<]*}{\${1}${VERSION}};
+              s{(<key>CFBundleVersion</key>\\s*<string>)[^<]*}{\${1}${NEXT_BUILD}}" "$PLIST"
+if [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$PLIST")" != "$VERSION" ] ||
+   [ "$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$PLIST")" != "$NEXT_BUILD" ]; then
+    echo "Error: could not set the version in ${PLIST}." >&2
+    exit 1
+fi
 
 echo
 echo "Info.plist updated. Next:"
