@@ -3,6 +3,22 @@
 All notable changes will be documented here.
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-12-01
+
+### Added
+- Folder support and file sidebar, with Finder Quick Action (#420 #423)
+- Insert photo, scan or sketch from iPhone or iPad (#421)
+- Inspector: Info and Outline tabs (#422) 
+- Format bar: Table, Image, and » for items that don't fit (#427)
+
+### Changed
+- Inspector: Full height of window (#422 #424)
+- Inspector: Info shows document's front matter (#422)
+- Images in editor show at pixel size, as in Read mode (#418)
+
+### Fixed
+- Tables: Last row of table at the end of document lines up with the rows above (#419)
+
 ## [0.8.4] - 2026-10-25
 
 ### Fixed
