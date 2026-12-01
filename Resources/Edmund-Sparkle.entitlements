@@ -18,7 +18,7 @@
     <true/>
     <!-- The usual document folders, so most notes need no folder grant.
          GitHub build only: App Review scrutinizes temporary exceptions
-         (the MAS file carries just the Apple-blessed Downloads one). -->
+         and rejected the MAS build's Downloads entitlement (2.4.5(i)). -->
     <key>com.apple.security.temporary-exception.files.home-relative-path.read-write</key>
     <array>
         <string>/Documents/</string>

@@ -16,8 +16,8 @@ import Security
 /// grants a handful of folders at most, and stopping would race with
 /// documents still open in them.
 ///
-/// Folders the entitlements already open (Downloads; Documents/Desktop on the
-/// GitHub build) count as covered without a grant.
+/// Folders the entitlements already open (Documents/Desktop/Downloads on the
+/// GitHub build; none on MAS) count as covered without a grant.
 ///
 /// Unsandboxed builds (`--variant adhoc`): `isSandboxed` is false, every
 /// folder counts as covered, and `grant` is a no-op.
