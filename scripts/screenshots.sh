@@ -13,7 +13,7 @@
 #
 # Each scripts/screenshots/<name>.shot is a ReproScript scenario (commands:
 # header of Sources/edmd/App/ReproScript.swift) that sets up one state. Headers:
-#   # doc: <path>      document to open, relative to the repo root (or $SHOTS_DOC_ROOT)
+#   # doc: <path>      document or folder to open, relative to the repo root (or $SHOTS_DOC_ROOT)
 #   # args: <flags>    extra launch arguments, shell-quoted (settings, toolbar layout)
 #   # modes: <list>    default "light"; "light dark" for a pair's parts
 #   # window: w,h      window size in points, default 960,600
@@ -216,7 +216,7 @@ for shot in scripts/screenshots/*.shot; do
     MANUAL="$(header "$shot" manual)"
     # Manual shots wait for a person, so only a run that names them takes them.
     [[ -n "$MANUAL" && ${#PATTERNS[@]} -eq 0 && -z "$COMPOSE_ONLY" ]] && { echo "skip  $name (manual: scripts/screenshots.sh $name)"; continue; }
-    if [ -z "$COMPOSE_ONLY" ] && [ ! -f "$doc" ]; then
+    if [ -z "$COMPOSE_ONLY" ] && [ ! -e "$doc" ]; then
         echo "FAIL  $name  (doc missing: $doc)"; failed+=("$name"); continue
     fi
     src="$doc"; doc="$RUN/$name-docs/$(basename "$src")"
