@@ -112,6 +112,25 @@ struct TableColumnLayoutTests {
         #expect(ipcIsClear(), "AppKit's caret was left drawn during the hold")
     }
 
+    /// A *selection* in a wrapped cell clears AppKit's caret colour with no
+    /// blink timer running, and leaving it only restored the colour when the
+    /// timer was set — so after a double-click or drag in a wrapped cell, every
+    /// caret in the document was invisible (typing still worked).
+    @Test("Leaving a wrapped-cell selection brings AppKit's caret back")
+    func leavingWrappedSelectionRestoresTheCaret() throws {
+        let editor = loadEditor(Self.truthTable)
+        let index = try #require(editor.blocks.firstIndex(where: { $0.kind == .table }))
+        let cell = try #require(editor.tableCell(blockIndex: index, row: 0, column: 6))
+        let text = editor.tableCellTextRange(cell)
+
+        editor.setSelectedRange(NSRange(location: text.location, length: 3))
+        #expect(editor.insertionPointColor == .clear)
+
+        editor.setSelectedRange(NSRange(location: 0, length: 0))
+        #expect(editor.insertionPointColor == editor.cursorColor,
+                "the caret stayed clear after leaving the wrapped selection")
+    }
+
     /// A click in a wrapped cell's blank space below the text lands the caret
     /// at the end of the cell's text — wherever along that blank strip it fell.
     /// This is what an unwrapped cell already does; the two were inconsistent,

@@ -221,10 +221,17 @@ extension EditorTextView {
             // Unconditional (a no-op when already shown): a wrapped *selection*
             // has no blink timer, yet AppKit's caret was hidden for it too.
             setAppKitCaretHidden(false)
-            guard wrappedCaretTimer != nil else { return }
             wrappedCaretTimer?.invalidate()
             wrappedCaretTimer = nil
-            insertionPointColor = accentColor
+            // Restored whenever it was cleared, not only when our blink timer
+            // ran: a wrapped *selection* clears it with no timer, and gating on
+            // the timer left the caret invisible in every cell after it.
+            // `cursorColor`, not `accentColor`, so a theme's cursor survives.
+            // Not mid-click into a wrapped cell: `mouseDown` cleared it on
+            // purpose, and the click's own `selectionDidChange` settles it.
+            if tableClickWrappedCaret == nil, insertionPointColor == .clear {
+                insertionPointColor = cursorColor
+            }
             return
         }
         insertionPointColor = .clear
