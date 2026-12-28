@@ -224,6 +224,66 @@ struct TableNormalizationTests {
         #expect(editor.rawSource == before, "a forward-delete merged the next row up")
     }
 
+    /// A selection holding the whole table takes no delimiter out from under
+    /// it: the table goes too (issue #438).
+    @Test("A selection holding whole tables deletes them", arguments: [
+        "Intro.\n\n| a | b |\n| --- | --- |\n| c | d |",
+        "Intro.\n\n| a | b |\n| --- | --- |\n| c | d |\n",
+        "| a | b |\n| --- | --- |\n| c | d |\n\nOutro.\n",
+        "Intro.\n\n| a |\n| --- |\n| c |\n\nMid.\n\n| b |\n| --- |\n| d |\n\nOutro.\n",
+    ])
+    func selectAllDeletesTables(doc: String) {
+        let deletes: [(EditorTextView) -> Void] = [
+            { $0.deleteBackward(nil) }, { $0.deleteForward(nil) },
+            { $0.insertText("", replacementRange: $0.selectedRange()) },
+        ]
+        for delete in deletes {
+            let editor = loadEditor(doc)
+            editor.selectAll(nil)
+            delete(editor)
+            #expect(editor.rawSource.isEmpty)
+            #expect(editor.textStorage?.string.isEmpty == true)
+            editor.undo(nil)
+            #expect(editor.rawSource == doc)
+        }
+    }
+
+    @Test("Typing over a selection holding a whole table replaces it")
+    func typeOverWholeTable() {
+        let editor = loadEditor("Intro.\n\n| a | b |\n| --- | --- |\n| c | d |\n\nOutro.\n")
+        let ns = editor.rawSource as NSString
+        let from = ns.range(of: "Intro.").location, to = ns.range(of: "Outro.").location
+        editor.setSelectedRange(NSRange(location: from, length: to - from))
+        editor.insertText("x", replacementRange: editor.selectedRange())
+        #expect(editor.rawSource == "xOutro.\n")
+    }
+
+    /// ⌘A in a document opening with a table was trimmed to its first cell, so
+    /// Delete and Copy took one cell. Also after a drag across cells, which
+    /// leaves its own whole-cell rule switched on.
+    @Test("Select All takes a document that opens with a table whole", arguments: [false, true])
+    func selectAllFromLeadingTable(afterCellDrag: Bool) {
+        let doc = "| a | b |\n| --- | --- |\n| c | d |\n\nOutro.\n"
+        let editor = loadEditor(doc)
+        editor.tableDragCrossedCells = afterCellDrag
+        editor.selectAll(nil)
+        #expect(editor.selectedRange() == NSRange(location: 0, length: (doc as NSString).length))
+    }
+
+    /// One table held whole does not open up the next one.
+    @Test("A selection ending inside a table is still refused", arguments: [
+        "| b |", "| c |", "| d |",
+    ])
+    func partialTableStaysRefused(to: String) {
+        let doc = "Intro.\n\n| a |\n| --- |\n| c |\n\nMid.\n\n| b |\n| --- |\n| d |\n\nOutro.\n"
+        let editor = loadEditor(doc)
+        let ns = editor.rawSource as NSString
+        let end = ns.range(of: to).location + 2
+        editor.setSelectedRange(NSRange(location: 0, length: end))
+        editor.deleteBackward(nil)
+        #expect(editor.rawSource == doc)
+    }
+
     /// A newline outside a table still deletes — the guard is table-only.
     @Test("A newline in prose still deletes")
     func proseNewlineStillDeletes() {

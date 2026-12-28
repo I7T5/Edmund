@@ -158,9 +158,11 @@ extension EditorTextView {
     /// `shouldChangeText`, which consults this — so the structure is protected
     /// once, whatever key produced the edit, rather than one override per
     /// selector. Content is never protected: only the pipes and the single
-    /// space standing against each. `shouldChangeText` skips this while the
-    /// storage's `pendingEdit` is set (an IME composition), because `blocks`
-    /// then hold pre-edit ranges (issue #365).
+    /// space standing against each. A table the range holds whole is not
+    /// protected either: it goes as a block, leaving no broken row behind
+    /// (Select All then Delete, issue #438). `shouldChangeText` skips this
+    /// while the storage's `pendingEdit` is set (an IME composition), because
+    /// `blocks` then hold pre-edit ranges (issue #365).
     func deletionHitsTableStructure(_ range: NSRange) -> Bool {
         guard !rawTableEditing, range.length > 0 else { return false }
         let ns = rawSource as NSString
@@ -168,10 +170,24 @@ extension EditorTextView {
         var i = max(0, range.location)
         while i < upper {
             if tableStructuralPipe(at: i) || tableCellPadding(at: i)
-                || tableRowJoiningNewline(at: i) { return true }
-            i += 1
+                || tableRowJoiningNewline(at: i) {
+                guard let block = blockIndexForRawOffset(i),
+                      rangeHoldsWholeTable(range, blockIndex: block) else { return true }
+                i = blocks[block].range.upperBound
+            } else {
+                i += 1
+            }
         }
         return false
+    }
+
+    /// Whether `range` covers the table at `blockIndex` from its first row to
+    /// its last. A selection that does is over the table as part of the
+    /// document, not over cells in it.
+    func rangeHoldsWholeTable(_ range: NSRange, blockIndex: Int) -> Bool {
+        guard blocks.indices.contains(blockIndex), blocks[blockIndex].kind == .table else { return false }
+        let table = blocks[blockIndex].range
+        return range.location <= table.location && range.upperBound >= table.upperBound
     }
 
     /// Whether the character at `offset` is the newline joining two rows of one

@@ -949,11 +949,14 @@ extension EditorTextView {
     /// the row's hidden pipe: invisible characters, so the highlight looks like
     /// it covers blank space, and a ⌘C takes a delimiter into the clipboard.
     /// A selection that spans cells is not this — the block logic turns that
-    /// into whole cells — so only a selection inside one cell is trimmed.
+    /// into whole cells — so only a selection inside one cell is trimmed. Nor
+    /// is one that starts at a table and runs past its end: Select All in a
+    /// document opening with a table.
     func tableCellSelectionTrimmed(_ range: NSRange) -> NSRange? {
         guard range.length > 0, !rawTableEditing,
               tableCellBlock(for: range) == nil,
-              let cell = tableCell(atRawOffset: range.location) else { return nil }
+              let cell = tableCell(atRawOffset: range.location),
+              !rangeHoldsWholeTable(range, blockIndex: cell.blockIndex) else { return nil }
         let ns = rawSource as NSString
         var start = max(range.location, cell.contentRange.location)
         var end = min(range.upperBound, cell.contentRange.upperBound)

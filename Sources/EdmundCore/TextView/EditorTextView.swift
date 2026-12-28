@@ -1371,7 +1371,8 @@ public class EditorTextView: NSTextView {
                 let perRow = tableCellSelectionRanges(block)
                 if !perRow.isEmpty { ranges = perRow }
             } else if tableDragCrossedCells, first.length > 0,
-                      let cell = tableCell(atRawOffset: first.location) {
+                      let cell = tableCell(atRawOffset: first.location),
+                      !rangeHoldsWholeTable(first, blockIndex: cell.blockIndex) {
                 // Back inside a single cell after having left it: Notes
                 // reselects that cell whole rather than the sliver the pointer
                 // happens to be over, so the gesture reads as picking cells
