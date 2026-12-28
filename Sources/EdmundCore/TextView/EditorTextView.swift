@@ -1078,6 +1078,16 @@ public class EditorTextView: NSTextView {
         typingAttributes = baseAttributes
     }
 
+    /// Deliberately empty. On every selection change AppKit copies the selected
+    /// text's font and color into the shared panels, and a color well keeps
+    /// following the shared color panel even once it is closed. So selecting
+    /// text wrote the ink into whichever theme color was picked last, and the
+    /// selection turned black (issue #432). Fonts and colors here come from the
+    /// theme, so the panels have nothing to show. Not `usesFontPanel = false`:
+    /// that also drops the context menu's Font submenu, which the format popover
+    /// replaces.
+    public override func updateFontPanel() {}
+
     /// Re-render when the system appearance (light ↔ dark) changes.
     public override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
