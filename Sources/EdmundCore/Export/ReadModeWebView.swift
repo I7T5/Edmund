@@ -189,10 +189,13 @@ public final class ReadModeWebView: WKWebView {
     /// document change) can skip the reload entirely — instant, no white flash.
     private var lastLoadedHTML: String?
 
-    /// What `lastLoadedHTML` was built from (see `performLoad`).
+    /// What `lastLoadedHTML` was built from (see `performLoad`). The last three
+    /// come from the shared stores rather than the caller: without them a new
+    /// color theme or default code language left the old page on screen.
     private struct LoadInputs: Equatable {
         var markdown: String, theme: EditorTheme, callouts: [String: CalloutStyle]
         var baseURL: URL?, options: ReadRenderOptions, dark: Bool
+        var colors: GeneralTheme, codeColors: SyntaxTheme?, codeLanguage: String
     }
     private var lastLoadedInputs: LoadInputs?
 
@@ -238,7 +241,10 @@ public final class ReadModeWebView: WKWebView {
         // find it unchanged. Not for documents with images: local ones are
         // inlined from disk and can change while the markdown doesn't.
         let inputs = LoadInputs(markdown: p.markdown, theme: p.theme, callouts: p.callouts,
-                                baseURL: p.baseURL, options: p.options, dark: dark)
+                                baseURL: p.baseURL, options: p.options, dark: dark,
+                                colors: ThemeStore.shared.general(dark: dark),
+                                codeColors: ThemeStore.shared.syntax(dark: dark),
+                                codeLanguage: SyntaxDefinitionStore.shared.defaultLanguage)
         if inputs == lastLoadedInputs,
            !p.markdown.contains("!["), !p.markdown.contains("<img") {
             isRenderPending = false
