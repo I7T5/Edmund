@@ -1,5 +1,6 @@
 import Testing
 import AppKit
+import SwiftUI
 @testable import EdmundCore
 @testable import edmd
 
@@ -104,6 +105,59 @@ struct FontPresetTests {
             #expect(abs(updated.lineHeight - 1.8) < 0.0001)
             #expect(fonts.matches(updated))
         }
+    }
+
+    /// The sheet's edits go to the store, so choosing themes back and forth
+    /// has to read them there and not from the list the pane opened with.
+    @Test("An edit in the sheet survives choosing another theme and coming back")
+    func editSurvivesSwitching() async throws {
+        let d = UserDefaults.standard, key = AppSettings.Key.themeFont
+        let keys = [key, "EditorFontName", "EditorFontSize", "EditorLineSpacing"]
+        let saved = keys.map { ($0, d.object(forKey: $0)) }
+        let name = "test-preset-\(UUID().uuidString.prefix(8))"
+        defer {
+            for (key, value) in saved { d.set(value, forKey: key) }
+            try? ThemeStore.shared.deleteUserTheme(named: name)
+        }
+        let seed = EditorTheme.default.fontTheme(name: name, displayName: "Test")
+        try ThemeStore.shared.save(seed)
+        d.set(name, forKey: key)
+        let fonts = FontSettings()
+        let window = NSWindow(contentViewController:
+            NSHostingController(rootView: AppearanceSettingsView(fonts: fonts)))
+        window.isReleasedWhenClosed = false
+        window.alphaValue = 0
+        window.orderFront(nil)
+        defer { window.close() }
+        func wait(until done: () -> Bool) async throws {
+            for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(10)) }
+            #expect(done())
+        }
+        try await wait { fonts.editingPreset == name }
+
+        fonts.writesPreset = true
+        fonts.setStandardSize(31)
+        fonts.setLineHeight(1.8)
+        d.set("helvetica-neue", forKey: key)
+        try await wait { fonts.editingPreset == "helvetica-neue" }
+        #expect(fonts.standardFont.pointSize != 31)
+        d.set(name, forKey: key)
+        try await wait { fonts.editingPreset == name }
+        #expect(fonts.standardFont.pointSize == 31)
+        #expect(abs(fonts.lineHeight - 1.8) < 0.0001)
+    }
+
+    @Test("Renaming a theme keeps the edits made to it")
+    func renamingKeepsEdits() throws {
+        let name = "test-preset-\(UUID().uuidString.prefix(8))"
+        var theme = EditorTheme.default.fontTheme(name: name, displayName: "Test")
+        try ThemeStore.shared.save(theme)
+        defer { try? ThemeStore.shared.deleteUserTheme(named: name) }
+        theme.lineHeight = 1.8
+        try ThemeStore.shared.save(theme)
+        FontThemesSheet.rename(name, to: "Renamed")
+        let renamed = try #require(ThemeStore.shared.fontThemes().first { $0.name == name })
+        #expect(renamed.displayName == "Renamed" && renamed.lineHeight == 1.8)
     }
 
     /// A new theme is "New Theme" until named, numbered past any taken.

@@ -225,7 +225,12 @@ struct AppearanceSettingsView: View {
         fontTheme = copy
     }
 
-    private var selectedPreset: FontTheme? { fontThemes.first { $0.name == fontTheme } }
+    /// From the store, which the sheet's edits go to. `fontThemes` is only the
+    /// list of names here: its values are from when the pane or the sheet
+    /// opened, and applying those dropped the edits made since.
+    private var selectedPreset: FontTheme? {
+        ThemeStore.shared.fontThemes().first { $0.name == fontTheme }
+    }
 
     /// The fonts on screen differ from the selected theme's: an edit in this
     /// pane changes only what is on screen (see `FontSettings.writesPreset`).
