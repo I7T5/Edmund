@@ -1,6 +1,7 @@
 import Testing
 import SwiftUI
 import AppKit
+import EdmundCore
 @testable import edmd
 
 /// Switching Settings tabs should only ever resize the window vertically, so
@@ -30,6 +31,19 @@ struct SettingsPaneWidthTests {
         #expect(fittingWidth(KeyBindingsSettingsView()) == general)
         #expect(fittingWidth(ExtensionsSettingsView()) == general)
         #expect(fittingWidth(AdvancedSettingsView()) == general)
+    }
+
+    @Test("The Themes pane opens on the theme in use for each appearance")
+    func themesPaneOpensOnTheThemeInUse() {
+        let store = ThemeStore.shared
+        let saved = (store.activeGeneralLight, store.activeGeneralDark)
+        defer { (store.activeGeneralLight, store.activeGeneralDark) = saved }
+        (store.activeGeneralLight, store.activeGeneralDark) = ("solarized-light", "solarized-dark")
+        #expect(ThemesSettingsView.inUse(dark: false) == .editor("solarized-light"))
+        #expect(ThemesSettingsView.inUse(dark: true) == .editor("solarized-dark"))
+        // A theme whose file is gone: the one drawn in its place.
+        store.activeGeneralLight = "no-such-theme"
+        #expect(ThemesSettingsView.inUse(dark: false) == .editor("classic-light"))
     }
 
     /// The nine per-script rows must not widen the pane. They are always shown

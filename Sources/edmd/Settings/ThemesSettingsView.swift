@@ -40,7 +40,8 @@ struct ThemesSettingsView: View {
         case syntax(String)
     }
 
-    @State private var viewing: Selection = .editor(AppSettings.DefaultTheme.generalLight)
+    @State private var viewing: Selection = Self.inUse(
+        dark: NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
     @State private var editorExpanded = true
     /// Both collapsed, unlike Editor — see the note at the top of the file.
     /// Open, they push the list the pane exists for up the column.
@@ -68,6 +69,12 @@ struct ThemesSettingsView: View {
     @AppStorage(AppSettings.Key.themeGeneralDark) private var generalDark = AppSettings.DefaultTheme.generalDark
     @AppStorage(AppSettings.Key.themeSyntaxLight) private var syntaxLight = AppSettings.DefaultTheme.syntaxLight
     @AppStorage(AppSettings.Key.themeSyntaxDark) private var syntaxDark = AppSettings.DefaultTheme.syntaxDark
+
+    /// The row the pane opens on: the editor theme on screen, so the colors
+    /// shown are the ones the reader is looking at.
+    static func inUse(dark: Bool) -> Selection {
+        .editor(ThemeStore.shared.general(dark: dark).name)
+    }
 
     private var editorThemes: [GeneralTheme] {
         _ = storeVersion

@@ -51,7 +51,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// menu bar has to register first — or Settings ▸ Key Bindings puts Format
     /// ahead of File and Heading ahead of Thematic Break, and retunes the
     /// format bar's pulldown instead of the menu.
+    ///
+    /// The themes come first for the same reason: a window made before them
+    /// takes Classic's colors, and nothing redraws it when they arrive.
     func applicationWillFinishLaunching(_ notification: Notification) {
+        AppSettings.applyThemes()
         setupMenuBar()
     }
 
@@ -61,7 +65,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         Log.info("Edmund launched", category: .app)
         AppSettings.applyAppearance()
         AppSettings.applyCodeSyntax()
-        AppSettings.applyThemes()
         AppSettings.applyExtensionStates()
 
         // Right-click ▸ Services entries (see Info.plist NSServices). Held
