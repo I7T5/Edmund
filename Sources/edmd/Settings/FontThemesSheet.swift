@@ -238,13 +238,19 @@ struct FontThemesSheet: View {
     private func commitRename() {
         defer { renaming = nil }
         let trimmed = newThemeName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              var theme = fontThemes.first(where: { $0.name == renaming }) else { return }
+        guard !trimmed.isEmpty, let name = renaming else { return }
+        Self.rename(name, to: trimmed)
+        fontThemes = ThemeStore.shared.fontThemes()
+    }
+
+    /// From the store's copy: the sheet's edits are written there, and saving
+    /// the one in `fontThemes` would undo them.
+    static func rename(_ name: String, to displayName: String) {
+        guard var theme = ThemeStore.shared.fontThemes().first(where: { $0.name == name }) else { return }
         // The display name only: `name` is the filename and the value stored in
         // settings, so moving it would orphan the selection.
-        theme.displayName = trimmed
+        theme.displayName = displayName
         try? ThemeStore.shared.save(theme)
-        fontThemes = ThemeStore.shared.fontThemes()
     }
 
     /// "New Theme", or "New Theme 2" and on when that is taken — the name a
