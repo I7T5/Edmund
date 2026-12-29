@@ -5,6 +5,7 @@ import WebKit
 @Suite("ReadModeWebView — navigation delegate")
 @MainActor
 struct ReadModeWebViewTests {
+    init() { ThemeScratch.activate() }
 
     // Regression guard: WebKit only calls a delegate method it passes
     // `respondsToSelector:`. Under Swift 6 the completion-handler form of
@@ -81,6 +82,37 @@ struct ReadModeWebViewTests {
         // Anywhere else still puts the block's top at the viewport top.
         webView.setScrollPosition(line: firstLine, fraction: 0.5)
         #expect((try await scrollTop() ?? 0) > 0)
+    }
+
+    // The text and fonts are unchanged, so the page used to be left as it was.
+    @Test("choosing another theme recolors the page on screen")
+    func themeChangeRebuildsThePage() async throws {
+        let webView = ReadModeWebView()
+        webView.appearance = NSAppearance(named: .aqua)
+        webView.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
+        /// Renders under `name` until the page has `background`. The store is
+        /// shared, so the name holds only for the call that reads it: a scroll
+        /// position to restore makes a second render read it at once too. More
+        /// than once, as another suite's `.renderEngineChanged` rebuilds the
+        /// page under the store's own theme.
+        func page(under name: String, turns background: String) async throws -> Bool {
+            for _ in 0..<5 {
+                var loaded = false
+                webView.onLoadFinished = { loaded = true }
+                let saved = ThemeStore.shared.activeGeneralLight
+                ThemeStore.shared.activeGeneralLight = name
+                webView.setPendingScrollRestore(line: 1, fraction: 0)
+                webView.render(markdown: "# Title", theme: .default, callouts: [:])
+                ThemeStore.shared.activeGeneralLight = saved
+                for _ in 0..<200 where !loaded { try await Task.sleep(for: .milliseconds(50)) }
+                let color = try await webView.evaluateJavaScript(
+                    "getComputedStyle(document.body).backgroundColor") as? String
+                if color == background { return true }
+            }
+            return false
+        }
+        #expect(try await page(under: "solarized-light", turns: "rgb(253, 246, 227)"))
+        #expect(try await page(under: "classic-light", turns: "rgb(255, 255, 255)"))
     }
 
     @Test("scroll position string parser")
