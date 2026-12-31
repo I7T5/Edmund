@@ -220,6 +220,9 @@ public class EditorTextView: NSTextView {
     var pendingRecompose = false
     /// Coalesces idle-drain scheduling (see EditorTextView+LazyStyling).
     var progressiveStylingScheduled = false
+    /// The scan before a folder panel is running (`promptForFolderAccessOnce`).
+    var isOfferingFolderAccess = false
+
     /// Read mode hides this editor but keeps it alive. Queued work must check
     /// this flag too, so the hidden editor cannot compete with the reader.
     public var isEditorPresentationActive = true {
@@ -1020,6 +1023,13 @@ public class EditorTextView: NSTextView {
 
         NotificationCenter.default.addObserver(
             self,
+            selector: #selector(folderAccessGranted(_:)),
+            name: .folderAccessGranted,
+            object: nil
+        )
+
+        NotificationCenter.default.addObserver(
+            self,
             selector: #selector(appDidBecomeActive(_:)),
             name: NSApplication.didBecomeActiveNotification,
             object: nil
@@ -1044,6 +1054,12 @@ public class EditorTextView: NSTextView {
         """)
     }
     #endif
+
+    /// Placeholders become images. All blocks: a wiki link can depend on the
+    /// grant too.
+    @objc private func folderAccessGranted(_ note: Notification) {
+        recomposeAllDirty()
+    }
 
     @objc private func renderEngineDidChange(_ note: Notification) {
         // Only what an engine draws: math (any `$`, in any block kind) and
@@ -1162,8 +1178,8 @@ public class EditorTextView: NSTextView {
                 followLinkDestination(dest)
                 return
             }
-            if needsFolderAccessHit(at: event) {
-                requestFolderAccess()
+            if let image = ungrantedImage(at: event) {
+                requestFolderAccess(forImage: image)
                 return
             }
         }

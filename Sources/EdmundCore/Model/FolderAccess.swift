@@ -1,6 +1,12 @@
 import Foundation
 import Security
 
+extension Notification.Name {
+    /// A folder was granted: every editor and Read page that shows a local
+    /// image may now be able to draw it.
+    static let folderAccessGranted = Notification.Name("EdmundCore.folderAccessGranted")
+}
+
 /// Security-scoped folder grants for files *next to* a document — sibling
 /// images and wiki-link targets.
 ///
@@ -40,13 +46,16 @@ public enum FolderAccess {
         return folder(covering: url.standardizedFileURL.path, in: entitledFolders + Array(active.keys)) != nil
     }
 
+    /// The real home, from passwd — `homeDirectoryForCurrentUser` is the
+    /// container when sandboxed.
+    static let realHome = String(cString: getpwuid(getuid()).pointee.pw_dir)
+
     /// Home folders the code signature's entitlements open. Read from the
     /// running signature so the two entitlements files never need mirroring
-    /// here. The real home comes from passwd — `homeDirectoryForCurrentUser`
-    /// is the container when sandboxed.
+    /// here.
     static let entitledFolders: [String] = {
         guard let task = SecTaskCreateFromSelf(nil) else { return [] }
-        let home = String(cString: getpwuid(getuid()).pointee.pw_dir)
+        let home = realHome
         var folders: [String] = []
         if SecTaskCopyValueForEntitlement(task, "com.apple.security.files.downloads.read-write" as CFString, nil) as? Bool == true {
             folders.append(home + "/Downloads")
@@ -72,12 +81,44 @@ public enum FolderAccess {
         var stored = UserDefaults.standard.array(forKey: defaultsKey) as? [Data] ?? []
         stored.append(data)
         UserDefaults.standard.set(stored, forKey: defaultsKey)
+        NotificationCenter.default.post(name: .folderAccessGranted, object: nil)
     }
 
     /// The granted folder that contains `path` (or is `path`), by path prefix
     /// on whole components — `/a/b` covers `/a/b/c.png`, not `/a/bc.png`.
     static func folder(covering path: String, in granted: [String]) -> String? {
         granted.first { path == $0 || path.hasPrefix($0.hasSuffix("/") ? $0 : $0 + "/") }
+    }
+
+    /// The one folder to ask for so a document in `documentFolder` can show
+    /// `files`: the nearest folder holding both, so `../images/a.png` doesn't
+    /// need a second question. The document picks these paths, so a file that
+    /// would widen the offer to something like the home folder is left out
+    /// (`isTooBroad`); the result then doesn't cover it.
+    static func folderToOffer(documentFolder: URL, files: [URL], home: String = realHome) -> URL {
+        let start = documentFolder.standardizedFileURL.pathComponents
+        var offer = start
+        for file in files {
+            let folder = file.standardizedFileURL.deletingLastPathComponent().pathComponents
+            let shared = zip(offer, folder).prefix { $0 == $1 }.map(\.0)
+            if shared.count < offer.count, !isTooBroad(shared, home: home) { offer = shared }
+        }
+        guard offer.count < start.count else { return documentFolder }
+        return URL(fileURLWithPath: NSString.path(withComponents: offer), isDirectory: true)
+    }
+
+    /// A folder too general to offer on a document's say-so: the home folder,
+    /// its direct children (`~/Projects` holds unrelated work), anything in
+    /// `~/Library` except folders inside iCloud Drive, and the top two levels
+    /// of the disk (`/Volumes/Disk`).
+    private static func isTooBroad(_ folder: [String], home: String) -> Bool {
+        let home = URL(fileURLWithPath: home).standardizedFileURL.pathComponents
+        let library = home + ["Library"]
+        let iCloudDrive = library + ["Mobile Documents", "com~apple~CloudDocs"]
+        if folder.starts(with: iCloudDrive) { return folder.count == iCloudDrive.count }
+        if folder.starts(with: library) { return true }
+        if folder.starts(with: home) { return folder.count < home.count + 2 }
+        return folder.count < 4   // "/" counts as a component
     }
 
     /// Resolves every stored bookmark once, starting its scope. A bookmark that

@@ -42,13 +42,21 @@ public final class ReadModeWebView: WKWebView {
         NotificationCenter.default.addObserver(
             forName: .renderEngineChanged, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self else { return }
-                self.lastLoadedInputs = nil
-                if !self.isHidden || self.isRenderPending { self.reloadHTML() }
-                else { self.cancelPendingRender() }
-            }
+            MainActor.assumeIsolated { self?.reloadAfterOutsideChange() }
         }
+        // Images that were placeholders can be read now.
+        NotificationCenter.default.addObserver(
+            forName: .folderAccessGranted, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reloadAfterOutsideChange() }
+        }
+    }
+
+    /// Something the page is built from changed, but not its markdown. A hidden
+    /// page waits for the next entry into Read mode.
+    func reloadAfterOutsideChange() {
+        lastLoadedInputs = nil
+        if !isHidden || isRenderPending { reloadHTML() } else { cancelPendingRender() }
     }
 
     @available(*, unavailable)
@@ -196,6 +204,10 @@ public final class ReadModeWebView: WKWebView {
     }
     private var lastLoadedInputs: LoadInputs?
 
+    /// The images of the page on screen, as the document names them. The owner
+    /// asks for access to the ones the sandbox blocks.
+    public private(set) var imageSources: [String] = []
+
     func reloadHTML() {
         guard let p = pending else { return }
         loadGeneration += 1
@@ -256,6 +268,7 @@ public final class ReadModeWebView: WKWebView {
                                            dark: dark, baseURL: p.baseURL, options: p.options)
             self.isRenderPending = false
             self.lastLoadedInputs = inputs
+            self.imageSources = DocumentHTML.imageSources(in: body)
             guard html != self.lastLoadedHTML else {
                 self.applyPendingScrollRestoreAndNotify()
                 return

@@ -35,6 +35,22 @@ enum LocalImageInlining {
             || lower.hasPrefix("data:")
     }
 
+    /// Why `dataURI` gave nothing for an existing file: the sandbox denies the
+    /// read, or the bytes are no image. Asked only after the read failed, as a
+    /// file outside every grant can still be readable (a folder window's). A
+    /// denial inside a granted folder comes from the file's own permissions,
+    /// which another grant would not change.
+    static func failure(reading url: URL, isCovered: (URL) -> Bool = FolderAccess.covers) -> ImageLoadFailure {
+        do {
+            // `FileHandle` reports a denied read as a denied write.
+            _ = try Data(contentsOf: url, options: .mappedIfSafe)
+            return .notAnImage
+        } catch {
+            let isDenied = (error as? CocoaError)?.code == .fileReadNoPermission
+            return isDenied && !isCovered(url) ? .needsFolderAccess : .notAnImage
+        }
+    }
+
     /// Reads an image file and returns a `data:` URI, with the MIME type guessed
     /// from the file extension (covers the common web image formats). Decodes
     /// the bytes first (discarding the result) so a file that merely has an
