@@ -979,6 +979,7 @@ class Document: NSDocument, HeadingNavigable {
                     self.scrollView.isHidden = true
                     self.editor.isEditorPresentationActive = false
                     self.editor.window?.makeFirstResponder(read)
+                    self.editor.offerFolderAccess(forImageSources: read.imageSources)
                 }
                 readView = v
                 return v

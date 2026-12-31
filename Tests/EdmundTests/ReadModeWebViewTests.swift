@@ -83,6 +83,37 @@ struct ReadModeWebViewTests {
         #expect((try await scrollTop() ?? 0) > 0)
     }
 
+    // A file that appears stands in for one the sandbox stops blocking.
+    @Test("granting a folder shows its images without leaving Read mode")
+    func folderGrantReloadsThePage() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("folder-grant-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let webView = ReadModeWebView()
+        webView.frame = NSRect(x: 0, y: 0, width: 400, height: 200)
+        func shownImages(expecting count: Int) async throws -> Int {
+            var shown = -1
+            for _ in 0..<100 where shown != count {
+                try await Task.sleep(for: .milliseconds(50))
+                shown = try await webView.evaluateJavaScript(
+                    "document.querySelector('.page') ? document.querySelectorAll('img.md-image').length : -1") as? Int ?? -1
+            }
+            return shown
+        }
+        webView.render(markdown: "![a](a.png)", theme: .default, callouts: [:], baseURL: folder)
+        #expect(try await shownImages(expecting: 0) == 0)
+        #expect(webView.imageSources == ["a.png"])
+
+        let png = try #require(Data(base64Encoded:
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
+        try png.write(to: folder.appendingPathComponent("a.png"))
+        // Not the notification itself: it would reload the pages of the suites
+        // running next to this one.
+        webView.reloadAfterOutsideChange()
+        #expect(try await shownImages(expecting: 1) == 1)
+    }
+
     @Test("scroll position string parser")
     func parseScrollPosition() {
         let parsed = ReadModeWebView.parseScrollPosition("42,0.5")

@@ -198,6 +198,14 @@ enum DocumentHTML {
     private static let imagePattern =
         "<img class=\"md-image\" data-src=\"([^\"]*)\" alt=\"([^\"]*)\"( width=\"[0-9]+\")?( height=\"[0-9]+\")?>"
 
+    /// The sources of every image in a rendered body, before `fillImages`.
+    static func imageSources(in body: String) -> [String] {
+        guard let regex = try? NSRegularExpression(pattern: imagePattern) else { return [] }
+        let ns = body as NSString
+        return regex.matches(in: body, range: NSRange(location: 0, length: ns.length))
+            .map { unescapeAttr(ns.substring(with: $0.range(at: 1))) }
+    }
+
     /// Resolves each `md-image` placeholder: local/relative paths are read and
     /// inlined as a data URI (self-contained, no file access needed at render
     /// time); a `data:` source passes through; remote `https` sources load only
@@ -240,7 +248,7 @@ enum DocumentHTML {
                 return "<img class=\"md-image\" src=\"\(cached)\" alt=\"\(alt)\"\(dims)>"
             }
             guard let uri = LocalImageInlining.dataURI(fileURL) else {
-                return blockedImagePlaceholder(reason:.notAnImage)
+                return blockedImagePlaceholder(reason: LocalImageInlining.failure(reading: fileURL))
             }
             cache[fileURL.path] = uri
             return "<img class=\"md-image\" src=\"\(uri)\" alt=\"\(alt)\"\(dims)>"

@@ -197,7 +197,7 @@ extension EditorTextView {
     /// Resolves a destination string to a local file URL. Returns nil for a
     /// remote URL (handled separately, before this is reached) or when a
     /// relative path can't be anchored.
-    private func resolveImageURL(_ destination: String) -> URL? {
+    func resolveImageURL(_ destination: String) -> URL? {
         let dest = destination.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !dest.isEmpty else { return nil }
 
@@ -219,10 +219,11 @@ extension EditorTextView {
         return nil
     }
 
-    /// Whether `destination` is a local file the sandbox can't read yet. No I/O.
-    func imageNeedsFolderAccess(destination: String) -> Bool {
-        guard FolderAccess.isSandboxed, let url = resolveImageURL(destination) else { return false }
-        return !FolderAccess.covers(url)
+    /// The local file behind `destination` when the sandbox can't read it yet. No I/O.
+    func imageNeedingFolderAccess(destination: String) -> URL? {
+        guard FolderAccess.isSandboxed, let url = resolveImageURL(destination),
+              !FolderAccess.covers(url) else { return nil }
+        return url
     }
 
     /// A `FragmentOverlay` for `destination`'s image or placeholder, or nil
