@@ -302,9 +302,11 @@ public final class ReadModeWebView: WKWebView {
         webInspector?.perform(NSSelectorFromString("show"))
     }
 
-    /// Closes the Web Inspector, leaving the read view in place.
+    /// Closes the Web Inspector, leaving the read view in place. `close`, not
+    /// `hide`: a hidden inspector stays connected and keeps what it draws on
+    /// the page, the highlight of the last element under the pointer.
     @objc public func hideWebInspector(_ sender: Any?) {
-        webInspector?.perform(NSSelectorFromString("hide"))
+        webInspector?.perform(NSSelectorFromString("close"))
     }
 
     /// Append "Inspect Element" (⌥⌘I) to the web view's right-click menu.
