@@ -94,4 +94,19 @@ struct ReadModeWebViewTests {
         #expect(ReadModeWebView.parseScrollPosition("3,notanumber") == nil)
         #expect(ReadModeWebView.parseScrollPosition("3") == nil)
     }
+
+    // A connected inspector keeps its element highlight on the page.
+    @Test("hiding the Web Inspector disconnects it from the page")
+    func hidingInspectorDisconnects() throws {
+        let webView = ReadModeWebView()
+        let inspector = try #require(webView.value(forKey: "_inspector") as? NSObject)
+        func isConnected() -> Bool { inspector.value(forKey: "isConnected") as? Bool ?? false }
+        webView.hideWebInspector(nil)   // never opened: nothing happens
+        #expect(!isConnected())
+        // Connects without opening a window.
+        inspector.perform(NSSelectorFromString("connect"))
+        #expect(isConnected())
+        webView.hideWebInspector(nil)
+        #expect(!isConnected())
+    }
 }
