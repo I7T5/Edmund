@@ -51,11 +51,21 @@ public enum SelfContainedMarkdown {
             for image in collector.images {
                 guard let uri = dataURIIfLocal(image.destination, baseURL: baseURL) else { continue }
                 let token = (content as NSString).substring(with: image.tokenRange)
-                // The destination is the last thing before the closing paren
-                // (a ` "title"` may sit after it), so search backwards. If the
-                // parsed destination doesn't appear verbatim (angle-bracket
-                // destinations, unusual escapes), skip rather than guess.
-                guard let r = token.range(of: image.destination, options: .backwards) else { continue }
+                // The alt text and the title may name the file too, so take
+                // only what directly follows the `](` closing the alt text. If
+                // the parsed destination isn't there verbatim (unusual
+                // escapes), skip rather than guess.
+                let candidates = token.ranges(of: "](").compactMap { open -> Range<String.Index>? in
+                    guard let r = token.range(of: image.destination, range: open.upperBound..<token.endIndex),
+                          token[open.upperBound..<r.lowerBound].allSatisfy({ $0.isWhitespace || $0 == "<" || $0 == ">" })
+                    else { return nil }
+                    return r
+                }
+                // `altEnd` can overshoot when a quoted alt text continues on a
+                // line without `>`; the last match is the destination then.
+                guard let r = candidates.first(where: {
+                    NSRange($0, in: token).location >= image.altEnd
+                }) ?? candidates.last else { continue }
                 let destRange = NSRange(r, in: token)
                 edits.append((NSRange(location: base + image.tokenRange.location + destRange.location,
                                       length: destRange.length), uri))
@@ -115,8 +125,9 @@ private struct InlineImageCollector: MarkupWalker {
     let source: String
     private let rangeConverter: SourceRangeConverter
 
-    /// `![alt](dest)` tokens: the whole token's range plus the parsed destination.
-    var images: [(tokenRange: NSRange, destination: String)] = []
+    /// `![alt](dest)` tokens: the whole token's range, the parsed destination,
+    /// and where the alt text's last node ends, relative to the token.
+    var images: [(tokenRange: NSRange, destination: String, altEnd: Int)] = []
     /// `<img>` src attribute values: the value's range (quotes excluded) + text.
     var htmlTags: [(srcRange: NSRange, src: String)] = []
     var inlineCodeRanges: [NSRange] = []
@@ -128,7 +139,10 @@ private struct InlineImageCollector: MarkupWalker {
 
     mutating func visitImage(_ image: Image) {
         if let range = image.range {
-            images.append((rangeConverter.nsRange(for: range), image.source ?? ""))
+            let token = rangeConverter.nsRange(for: range)
+            let altEnd = image.children.compactMap { $0.range }
+                .map { rangeConverter.nsRange(for: $0).upperBound - token.location }.max() ?? 0
+            images.append((token, image.source ?? "", min(max(0, altEnd), token.length)))
         }
         // No descendInto: alt-text children can't contain another image.
     }
