@@ -97,8 +97,8 @@ struct DocumentHTMLTests {
     /// image bytes are required now that `imageDataURI` decodes to catch
     /// undecodable files (see `undecodableLocalImage`), not just the magic
     /// header bytes this used to get away with.
-    private func validPNGData() -> Data {
-        let size = NSSize(width: 4, height: 4)
+    private func validPNGData(side: CGFloat = 4) -> Data {
+        let size = NSSize(width: side, height: side)
         let img = NSImage(size: size)
         img.lockFocus()
         NSColor.systemBlue.setFill()
@@ -161,6 +161,38 @@ struct DocumentHTMLTests {
                                     baseURL: dir)
         #expect(out.contains("md-image-blocked"))
         #expect(out.contains("Not an image"))
+    }
+
+    // The images differ in size, so swapped replacements can't pass unnoticed.
+    @Test("Several images land in order, with the text between them intact")
+    func severalImagesKeepOrderAndText() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("edmund-img-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        func image(_ name: String, side: CGFloat) throws -> String {
+            let url = dir.appendingPathComponent(name)
+            try validPNGData(side: side).write(to: url)
+            let uri = try #require(LocalImageInlining.dataURI(url))
+            return "<img class=\"md-image\" src=\"\(uri)\" alt=\"\">"
+        }
+        let a = try image("a.png", side: 4)
+        let b = try image("b.png", side: 8)
+        #expect(a != b)
+        func page(_ md: String) -> String {
+            DocumentHTML.full(markdown: md, theme: .default, callouts: Callout.defaultStyles,
+                              dark: false, baseURL: dir)
+        }
+
+        // Adjacent, repeated, and last in the document; multi-unit UTF-16 around them.
+        let out = page("Zażółć 👩‍👩‍👧 ![](a.png)![](b.png) gęślą 👩‍👩‍👧 jaźń ![](a.png) koniec ![](b.png)")
+        #expect(out.hasSuffix("Zażółć 👩‍👩‍👧 \(a)\(b) gęślą 👩‍👩‍👧 jaźń \(a) koniec \(b)</p></div></body></html>"))
+
+        // A missing file between two that load.
+        let gap = page("1 ![](a.png) 2 ![](nope.png) 3 ![](b.png) 4")
+        let icon = try #require(LucideIcons.inlineSVG("image-off"))
+        let missing = "<span class=\"md-image-blocked\">\(icon)<span>\(ImageLoadFailure.notFound.label)</span></span>"
+        #expect(gap.hasSuffix("1 \(a) 2 \(missing) 3 \(b) 4</p></div></body></html>"))
     }
 
     @Test("Remote image is suppressed by default, emitted when opted in")
