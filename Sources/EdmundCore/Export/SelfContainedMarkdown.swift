@@ -29,8 +29,7 @@ public enum SelfContainedMarkdown {
     public static func inlineLocalImages(markdown: String, baseURL: URL?,
                                          features: MarkdownFeatures = .all) -> String {
         guard let baseURL else { return markdown }
-        // (range in markdown coordinates, replacement text), applied
-        // back-to-front at the end so earlier ranges stay valid.
+        // (range in markdown coordinates, replacement text), applied at the end.
         var edits: [(NSRange, String)] = []
 
         for block in BlockParser.parse(markdown, features: features) {
@@ -87,11 +86,17 @@ public enum SelfContainedMarkdown {
             }
         }
 
-        let result = NSMutableString(string: markdown)
-        for (range, text) in edits.sorted(by: { $0.0.location > $1.0.location }) {
-            result.replaceCharacters(in: range, with: text)
+        let ns = markdown as NSString
+        var result = ""
+        var end = 0
+        for (range, text) in edits.sorted(by: { $0.0.location < $1.0.location }) {
+            guard range.location >= end else { continue }   // overlaps the previous edit
+            result += ns.substring(with: NSRange(location: end, length: range.location - end))
+            result += text
+            end = range.upperBound
         }
-        return result as String
+        result += ns.substring(from: end)
+        return result
     }
 
     /// The data URI for a locally-resolvable image destination, or nil for

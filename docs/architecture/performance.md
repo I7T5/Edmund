@@ -106,6 +106,11 @@ measurement showing the cost is bounded, or a comment naming the ceiling.
     Superseded requests and mode exit cancel publication; the synchronous parser
     checks cancellation before and after parsing, not inside its traversal.
     Exports and reader output share `DocumentHTML.finish`.
+16. **Assemble large strings by appending.** Many replacements in one string are
+    built front to back into a new one, never with `replaceCharacters` in place:
+    each replacement moves the whole tail, and inlined images make that tail
+    tens of MB. (`DocumentHTML.replaceMatches`, `SelfContainedMarkdown`: 1,288
+    images, a 70 MB page, 3.05 s → 0.11 s on the main thread.)
 
 ## 3. Measuring
 

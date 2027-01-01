@@ -16,8 +16,8 @@ struct SelfContainedMarkdownTests {
     }
 
     @discardableResult
-    private func writePNG(_ name: String, into dir: URL) throws -> String {
-        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1, pixelsHigh: 1,
+    private func writePNG(_ name: String, into dir: URL, width: Int = 1) throws -> String {
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: 1,
                                    bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
                                    isPlanar: false, colorSpaceName: .deviceRGB,
                                    bytesPerRow: 0, bitsPerPixel: 0)!
@@ -133,5 +133,17 @@ struct SelfContainedMarkdownTests {
         let uriB = try writePNG("b.png", into: dir)
         #expect(inline("![](a.png)\n\ntext\n\n![](b.png)", in: dir)
                 == "![](\(uriA))\n\ntext\n\n![](\(uriB))")
+    }
+
+    // One paragraph, in the reverse of the order the passes collect them, so
+    // the edits arrive unsorted. Different widths make swapped URIs visible.
+    @Test func mixedSyntaxesInOneParagraphKeepTheirPlaces() throws {
+        let dir = try makeTempDir()
+        let a = try writePNG("a.png", into: dir, width: 1)
+        let b = try writePNG("b.png", into: dir, width: 2)
+        let c = try writePNG("c.png", into: dir, width: 3)
+        #expect(Set([a, b, c]).count == 3)
+        #expect(inline("żółć ![[a.png]] 👩‍👩‍👧 <img src=\"b.png\"> 🇵🇱 ![x](c.png) koniec 👩‍👩‍👧", in: dir)
+                == "żółć ![](\(a)) 👩‍👩‍👧 <img src=\"\(b)\"> 🇵🇱 ![x](\(c)) koniec 👩‍👩‍👧")
     }
 }

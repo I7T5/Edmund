@@ -322,24 +322,29 @@ enum DocumentHTML {
     }
 
     /// Finds every match of `pattern` and replaces it with `transform(groups)`,
-    /// where `groups[0]` is the whole match. Replaces back-to-front so ranges
-    /// stay valid.
+    /// where `groups[0]` is the whole match. Appends front to back: replacing
+    /// in place moved the whole tail, tens of MB of inlined images, per match.
     private static func replaceMatches(_ html: String, pattern: String,
                                        _ transform: ([String]) -> String) -> String {
         guard let regex = try? NSRegularExpression(
             pattern: pattern, options: [.dotMatchesLineSeparators]) else { return html }
         let ns = html as NSString
-        let result = NSMutableString(string: html)
         let matches = regex.matches(in: html, range: NSRange(location: 0, length: ns.length))
-        for m in matches.reversed() {
+        guard !matches.isEmpty else { return html }
+        var result = ""
+        var end = 0
+        for m in matches {
             var groups: [String] = []
             for i in 0..<m.numberOfRanges {
                 let r = m.range(at: i)
                 groups.append(r.location == NSNotFound ? "" : ns.substring(with: r))
             }
-            result.replaceCharacters(in: m.range(at: 0), with: transform(groups))
+            result += ns.substring(with: NSRange(location: end, length: m.range.location - end))
+            result += transform(groups)
+            end = m.range.upperBound
         }
-        return result as String
+        result += ns.substring(from: end)
+        return result
     }
 
     private static func fmt(_ v: CGFloat) -> String {
