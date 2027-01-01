@@ -129,6 +129,18 @@ The webview needs no file or network reach:
   schemes (`x-edmund-wiki:`, `x-edmund-link:`) so the nav coordinator can
   intercept them and route through the app's document graph — no JavaScript
   involved.
+- A link to a local file opens by kind (`LinkedFileOpening`, shared with
+  ⌘-click in Edit): text, scripts included, and folders in Edmund; anything
+  else in the Quick Look panel (`LinkedFilePreview`), whose own button opens the
+  file in its app. Apps, aliases and internet-location files are only selected
+  in the Finder: the document picks the path, so a link must not run a file that
+  came with it. Symlinks are resolved first.
+- "Show in Finder" in the right-click menu needs the link under the pointer,
+  which AppKit's `willOpenMenu` isn't given. `ReadModeWebView` asks the page
+  just before passing the click on; an answer that comes after the menu opened
+  unhides the item in place. The same answer names the other items ("Open
+  File", "Copy Path") and lets the copy give the destination as the document has
+  it instead of a private URL.
 
 ### Raw HTML policy
 

@@ -62,6 +62,17 @@ public final class ReadModeWebView: WKWebView {
     /// destination (e.g. `[text](other.md)`), routed the same way.
     public var onOpenInternalLink: ((String) -> Void)?
 
+    /// "Show in Finder" on a link to a file, with the same targets as the two
+    /// callbacks above.
+    public var onRevealWikiLink: ((String) -> Void)?
+    public var onRevealInternalLink: ((String) -> Void)?
+
+    /// The link under the last right-click; see `findLink(under:)`.
+    private var clickedLink: URL?
+    private weak var openLinkItem: NSMenuItem?
+    private weak var revealItem: NSMenuItem?
+    private weak var copyLinkItem: NSMenuItem?
+
     /// Called when the user clicks a task item's checkbox, with the item's
     /// 1-based source line. The owner flips `[ ]`/`[x]` in the editor and
     /// re-renders; the view itself never edits.
@@ -307,15 +318,125 @@ public final class ReadModeWebView: WKWebView {
         webInspector?.perform(NSSelectorFromString("hide"))
     }
 
-    /// Append "Inspect Element" (⌥⌘I) to the web view's right-click menu.
+    // MARK: - Context menu
+
+    public override func rightMouseDown(with event: NSEvent) {
+        findLink(under: event)
+        super.rightMouseDown(with: event)
+    }
+
+    public override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.control) { findLink(under: event) }
+        super.mouseDown(with: event)
+    }
+
+    /// Asks the page which link is under the pointer: `willOpenMenu` isn't
+    /// told. Sent before the click, so the answer is nearly always there before
+    /// the menu; a late one fills in the open menu (`updateLinkItems`).
+    private func findLink(under event: NSEvent) {
+        clickedLink = nil
+        let point = convert(event.locationInWindow, from: nil)
+        callAsyncJavaScript("""
+        const e = document.elementFromPoint(x, y), a = e && e.closest('a');
+        return a ? a.href : null;
+        """, arguments: ["x": point.x, "y": isFlipped ? point.y : bounds.height - point.y],
+             in: nil, in: .defaultClient) { [weak self] result in
+            guard let self, case .success(let value) = result, let href = value as? String else { return }
+            self.clickedLink = URL(string: href)
+            self.updateLinkItems()
+        }
+    }
+
+    /// Fits the open menu to the clicked link. For a file, "Open Link" is named
+    /// "Open File" and "Show in Finder" shows; "Copy Link" copies what the
+    /// document says, which for `[](path)` is a path. A `[[note]]` names its
+    /// file without one, so there it stays "Copy Link".
+    private func updateLinkItems() {
+        if let item = revealItem, let (target, action) = Self.revealAction(for: clickedLink) {
+            item.representedObject = target
+            item.action = action
+            item.isHidden = false
+            openLinkItem?.title = "Open File"
+            if action == #selector(revealInternalLink(_:)) { copyLinkItem?.title = "Copy Path" }
+        }
+        if let item = copyLinkItem, let text = Self.copiedLink(for: clickedLink) {
+            item.representedObject = text
+            item.target = self
+            item.action = #selector(copyLinkText(_:))
+        }
+    }
+
+    /// What "Copy Link" copies for a link that means something only on this
+    /// page (`x-edmund-link:…`, `about:blank#…`): its destination in the
+    /// document. nil leaves the link to WebKit.
+    static func copiedLink(for link: URL?) -> String? {
+        switch ReadModeNavigationPolicy.decision(for: link, navigationType: .linkActivated) {
+        case .openWiki(let target), .openInternal(let target):
+            return target
+        case .allow:
+            guard let fragment = link?.fragment(percentEncoded: true), !fragment.isEmpty else { return nil }
+            // WebKit encodes what the document may not have: `#Żółw` reads
+            // better, but a space would end the destination.
+            let plain = fragment.removingPercentEncoding ?? fragment
+            return "#" + (plain.contains(where: \.isWhitespace) ? fragment : plain)
+        default:
+            return nil
+        }
+    }
+
+    @objc private func copyLinkText(_ sender: NSMenuItem) {
+        guard let text = sender.representedObject as? String else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// What "Show in Finder" does for a link to a file; nil for any other link.
+    static func revealAction(for link: URL?) -> (target: String, action: Selector)? {
+        let found: (target: String, action: Selector)
+        switch ReadModeNavigationPolicy.decision(for: link, navigationType: .linkActivated) {
+        case .openWiki(let target): found = (target, #selector(revealWikiLink(_:)))
+        case .openInternal(let target): found = (target, #selector(revealInternalLink(_:)))
+        default: return nil
+        }
+        // `[[#heading]]` names no file.
+        return EditorTextView.splitHeading(found.target).path.isEmpty ? nil : found
+    }
+
+    @objc private func revealWikiLink(_ sender: NSMenuItem) {
+        if let target = sender.representedObject as? String { onRevealWikiLink?(target) }
+    }
+
+    @objc private func revealInternalLink(_ sender: NSMenuItem) {
+        if let target = sender.representedObject as? String { onRevealInternalLink?(target) }
+    }
+
+    /// Fits WebKit's right-click menu to this view.
+    ///
+    /// Links: "Show in Finder" joins "Open Link". "Open Link in New Window" and
+    /// "Download Linked File" go: WebKit leaves both to delegates this view
+    /// doesn't have, so they did nothing, whatever the link.
+    ///
+    /// Append "Inspect Element" (⌥⌘I).
     /// Already in Read mode here, so the item is a plain open/close toggle of
     /// the inspector. WebKit's own "Inspect Element" item is dropped first —
     /// it does the same job without the toggle and without the shortcut, so
     /// keeping both would just be a duplicate entry.
     public override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
-        menu.items.filter { $0.identifier?.rawValue.contains("InspectElement") == true }
-            .forEach(menu.removeItem)
+        menu.items.filter { item in
+            ["InspectElement", "OpenLinkInNewWindow", "DownloadLinkedFile"]
+                .contains { item.identifier?.rawValue.contains($0) == true }
+        }.forEach(menu.removeItem)
+        if let open = menu.items.firstIndex(where: { $0.identifier?.rawValue == "WKMenuItemIdentifierOpenLink" }) {
+            let reveal = NSMenuItem(title: "Show in Finder", action: nil, keyEquivalent: "")
+            reveal.target = self
+            reveal.isHidden = true
+            menu.insertItem(reveal, at: open + 1)
+            openLinkItem = menu.items[open]
+            revealItem = reveal
+            copyLinkItem = menu.items.first { $0.identifier?.rawValue == "WKMenuItemIdentifierCopyLink" }
+            updateLinkItems()
+        }
         let item = NSMenuItem(title: "Inspect Element",
                               action: isWebInspectorVisible
                                   ? #selector(hideWebInspector(_:))
