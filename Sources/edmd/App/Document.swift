@@ -959,6 +959,8 @@ class Document: NSDocument, HeadingNavigable {
                 // NSDocumentController) instead of navigating the webview.
                 v.onOpenWikiLink = { [weak self] in self?.editor.followWikiLink($0) }
                 v.onOpenInternalLink = { [weak self] in self?.editor.followLinkDestination($0) }
+                v.onRevealWikiLink = { [weak self] in self?.editor.revealWikiLink($0) }
+                v.onRevealInternalLink = { [weak self] in self?.editor.revealLinkDestination($0) }
                 // A checkbox click edits the (hidden) editor, then the page is
                 // patched in place rather than re-rendered: a reload flashes and
                 // only approximately keeps the scroll position. Formatting edits

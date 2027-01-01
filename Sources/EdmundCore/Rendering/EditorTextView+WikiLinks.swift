@@ -1,4 +1,5 @@
 import AppKit
+import UniformTypeIdentifiers
 
 // MARK: - Internal Link Following
 //
@@ -6,7 +7,9 @@ import AppKit
 //   - `#heading`            → scroll to a heading in the current document,
 //   - `path` / `path#head`  → resolve a file under the opened file's directory
 //                             (a direct child, else a recursive search), open
-//                             it, and scroll to the heading if one was named,
+//                             it, and scroll to the heading if one was named;
+//                             a picture, PDF or the like shows in Quick Look
+//                             (`LinkedFileOpening`),
 //   - external URL (scheme) → open in the default app (regular links only).
 //
 // Resolution needs only the opened file (its directory), not a vault folder.
@@ -74,6 +77,11 @@ extension EditorTextView {
         openLinkedFile(path: path, heading: heading)
     }
 
+    /// Selects a `[[wikilink]]`'s file in the Finder.
+    public func revealWikiLink(_ target: String) {
+        revealLinkedFile(path: Self.splitHeading(target).path)
+    }
+
     /// Follows a regular markdown link destination: an external URL opens in the
     /// default app; `#heading` scrolls in-document; a local `path#heading`
     /// resolves a file and opens it (scrolling to the heading if named).
@@ -83,11 +91,7 @@ extension EditorTextView {
             NSWorkspace.shared.open(url)
             return
         }
-        // A markdown link destination is URL-encoded (e.g. `%20` for a space),
-        // so decode both the path and the heading anchor.
-        let (rawPath, rawHeading) = Self.splitHeading(dest)
-        let path = rawPath.removingPercentEncoding ?? rawPath
-        let heading = rawHeading.map { $0.removingPercentEncoding ?? $0 }
+        let (path, heading) = Self.decodedFileLink(dest)
         if path.isEmpty {
             if let heading { scrollToHeading(heading) } else { NSSound.beep() }
             return
@@ -95,9 +99,21 @@ extension EditorTextView {
         openLinkedFile(path: path, heading: heading)
     }
 
-    /// Resolves `path` to a file and opens it, scrolling the opened document to
-    /// `heading` when one is named (cross-file, via `HeadingNavigable`).
-    private func openLinkedFile(path: String, heading: String?) {
+    /// Selects the file of a regular markdown link destination in the Finder.
+    public func revealLinkDestination(_ destination: String) {
+        revealLinkedFile(path: Self.decodedFileLink(destination.trimmingCharacters(in: .whitespaces)).path)
+    }
+
+    /// A markdown link destination is URL-encoded (e.g. `%20` for a space), so
+    /// this decodes both the path and the heading anchor.
+    private static func decodedFileLink(_ dest: String) -> (path: String, heading: String?) {
+        let (path, heading) = splitHeading(dest)
+        return (path.removingPercentEncoding ?? path, heading.map { $0.removingPercentEncoding ?? $0 })
+    }
+
+    /// Resolves `path` to a file Edmund may read and hands it to `action`,
+    /// asking for its folder first when the sandbox blocks it.
+    private func withLinkedFile(path: String, _ action: @escaping (URL) -> Void) {
         let resolved = resolveLinkedFile(path)
         guard let fileURL = resolved, FolderAccess.covers(fileURL) else {
             // Sandboxed and the folder isn't granted: the recursive search
@@ -108,13 +124,46 @@ extension EditorTextView {
             // the search itself was blocked, so ask for the document's.
             let folder = resolved?.deletingLastPathComponent() ?? ungrantedDocumentFolder
             if FolderAccess.isSandboxed, let folder {
-                requestFolderAccess(for: folder) { [weak self] in self?.openLinkedFile(path: path, heading: heading) }
+                requestFolderAccess(for: folder) { [weak self] in self?.withLinkedFile(path: path, action) }
             } else {
                 NSSound.beep()
             }
             return
         }
-        NSDocumentController.shared.openDocument(withContentsOf: fileURL, display: true) { _, _, _ in
+        // Without `..`: the Finder selects the wrong item for `doc/../img/a.png`.
+        action(fileURL.standardizedFileURL)
+    }
+
+    private func revealLinkedFile(path: String) {
+        guard !path.isEmpty else { NSSound.beep(); return }
+        withLinkedFile(path: path) { file in
+            guard FileManager.default.fileExists(atPath: file.path) else { NSSound.beep(); return }
+            NSWorkspace.shared.activateFileViewerSelecting([file])
+        }
+    }
+
+    /// Opens the file `path` names: text in Edmund, scrolled to `heading` when
+    /// one is named (cross-file, via `HeadingNavigable`), anything else as
+    /// `LinkedFileOpening` says.
+    private func openLinkedFile(path: String, heading: String?) {
+        withLinkedFile(path: path) { fileURL in
+            // What the link leads to decides, and is what opens: a symlink's
+            // own name says nothing.
+            let target = fileURL.resolvingSymlinksInPath()
+            switch LinkedFileOpening(for: target) {
+            case .inEdmund: Self.openDocument(fileURL, heading: heading)
+            case .inQuickLook: LinkedFilePreview.shared.show(target)
+            case .revealOnly: NSWorkspace.shared.activateFileViewerSelecting([target])
+            }
+        }
+    }
+
+    private static func openDocument(_ fileURL: URL, heading: String?) {
+        NSDocumentController.shared.openDocument(withContentsOf: fileURL, display: true) { _, _, error in
+            if let error {
+                NSAlert(error: error).runModal()
+                return
+            }
             guard let heading else { return }
             // Re-find the document by URL on the main actor (the NSDocument
             // isn't Sendable, so we don't capture it across the boundary). By
@@ -262,5 +311,43 @@ extension EditorTextView {
             }
         }
         return nil
+    }
+}
+
+// MARK: - What a linked file opens in
+
+/// What following a link to a local file does. The document picks the file, and
+/// one that came with it (in the same archive, say) is no more trusted than it
+/// is, so a click only ever shows it: nothing runs, no other app starts.
+enum LinkedFileOpening: Equatable {
+    /// Text of any kind, scripts included (shown, never run), and folders.
+    case inEdmund
+    /// Everything else: pictures, PDFs, office documents, archives… The panel
+    /// has a button that opens the file in its own app (`LinkedFilePreview`).
+    case inQuickLook
+    /// Apps, and files that only point somewhere else: Quick Look's button would
+    /// launch the one and follow the other.
+    case revealOnly
+
+    /// `file` must have its symlinks resolved.
+    init(for file: URL) {
+        let values = try? file.resourceValues(forKeys: [.contentTypeKey, .isDirectoryKey, .isPackageKey])
+        let ext = file.pathExtension.lowercased()
+        // The type on disk knows an alias from the picture it is named after.
+        let type = values?.contentType ?? UTType(filenameExtension: ext)
+        func isAny(_ kinds: [UTType]) -> Bool { kinds.contains { type?.conforms(to: $0) == true } }
+
+        if isAny([.application, .aliasFile, .internetLocation]) {
+            self = .revealOnly
+        } else if values?.isDirectory == true {
+            self = values?.isPackage == true ? .inQuickLook : .inEdmund
+        } else if ext.isEmpty || ext == "ts" {
+            // README, LICENSE. And TypeScript, which the system takes for video.
+            self = .inEdmund
+        } else if isAny([.image]) {   // SVG is text too
+            self = .inQuickLook
+        } else {   // missing: opening it in Edmund reports that
+            self = isAny([.text]) || values == nil ? .inEdmund : .inQuickLook
+        }
     }
 }
