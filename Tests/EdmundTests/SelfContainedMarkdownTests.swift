@@ -43,6 +43,31 @@ struct SelfContainedMarkdownTests {
                 == "![my alt](\(uri) \"the title\")")
     }
 
+    // The file name may also appear in the alt text or the title; only the
+    // destination is replaced. "URI" stands for a.png's data URI.
+    @Test(arguments: [
+        (#"![x](a.png "a.png")"#, #"![x](URI "a.png")"#),
+        (#"![x](a.png "Source: a.png, 2026") after"#, #"![x](URI "Source: a.png, 2026") after"#),
+        (#"![a.png](a.png "a.png")"#, #"![a.png](URI "a.png")"#),
+        (#"![`](a.png)`](a.png "a.png")"#, #"![`](a.png)`](URI "a.png")"#),
+        (#"![**żółć 👩‍👩‍👧 a.png**](a.png 'a.png')"#, #"![**żółć 👩‍👩‍👧 a.png**](URI 'a.png')"#),
+        (#"![](<a.png> "a.png")"#, #"![](<URI> "a.png")"#),
+        ("> ![x](\n> a.png \"a.png\")", "> ![x](\n> URI \"a.png\")"),
+        ("> ![one\ntwo](a.png \"a.png\")", "> ![one\ntwo](URI \"a.png\")"),
+    ])
+    func onlyTheDestinationIsReplaced(markdown: String, expected: String) throws {
+        let dir = try makeTempDir()
+        let uri = try writePNG("a.png", into: dir)
+        #expect(inline(markdown, in: dir).replacingOccurrences(of: uri, with: "URI") == expected)
+    }
+
+    @Test func escapedDestinationNamedInTheTitlePassesThrough() throws {
+        let dir = try makeTempDir()
+        _ = try writePNG("a_b.png", into: dir)
+        let md = #"![x](a\_b.png "a_b.png")"#
+        #expect(inline(md, in: dir) == md)
+    }
+
     @Test func imageInSubdirectoryIsInlined() throws {
         let dir = try makeTempDir()
         try FileManager.default.createDirectory(at: dir.appendingPathComponent("notes.assets"),
